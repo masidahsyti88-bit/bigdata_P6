@@ -1,52 +1,67 @@
 import streamlit as st
 import pandas as pd
-import os
 import time
+import os
 
-st.set_page_config(page_title="Real-Time E-Commerce Dashboard", layout="wide")
-st.title("Real-Time E-Commerce Analytics Dashboard")
+# konfigurasi halaman
+st.set_page_config(page_title="Real-Time Dashboard", layout="wide")
+
+st.title("📊 Real-Time Transaction Dashboard")
 
 DATA_PATH = "data/serving/stream"
-placeholder = st.empty()
 
-def load_stream_data():
-    if not os.path.exists(DATA_PATH): return pd.DataFrame()
-    files = [f for f in os.listdir(DATA_PATH) if f.endswith(".parquet")]
-    if len(files) == 0: return pd.DataFrame()
-    df = pd.concat([pd.read_parquet(os.path.join(DATA_PATH, f)) for f in files], ignore_index=True)
-    return df
+def load_data():
+    try:
+        files = [f for f in os.listdir(DATA_PATH) if f.endswith(".parquet")]
+        if not files:
+            return pd.DataFrame()
 
+        df_list = []
+        for file in files:
+            df = pd.read_parquet(os.path.join(DATA_PATH, file))
+            df_list.append(df)
+
+        df = pd.concat(df_list, ignore_index=True)
+        return df
+
+    except Exception as e:
+        st.error(f"Error loading data: {e}")
+        return pd.DataFrame()
+
+# auto refresh loop
 while True:
-    with placeholder.container():
-        try:
-            df = load_stream_data()
-            if df.empty:
-                st.info("Waiting for streaming data...")
-                time.sleep(5)
-                continue
-            
-            if "timestamp" in df.columns:
-                df["timestamp"] = pd.to_datetime(df["timestamp"])
-            
-            st.subheader("Key Metrics")
-            col1, col2, col3, col4 = st.columns(4)
-            col1.metric("Total Transactions", len(df))
-            col2.metric("Total Revenue", f"${int(df['price'].sum())}")
-            col3.metric("Avg Transaction", f"${int(df['price'].mean())}")
-            col4.metric("Cities", df["city"].nunique())
-            
-            st.divider()
-            colA, colB = st.columns(2)
-            with colA:
-                st.subheader("Revenue by City")
-                st.bar_chart(df.groupby("city")["price"].sum())
-            with colB:
-                st.subheader("Top Products")
-                st.bar_chart(df.groupby("product")["price"].sum())
-                
-            st.subheader("Live Transactions")
-            st.dataframe(df.sort_values("timestamp", ascending=False).head(10), use_container_width=True)
-            
-        except Exception as e:
-            st.error(f"Error: {e}")
-        time.sleep(5)
+    df = load_data()
+
+    if df.empty:
+        st.warning("Menunggu data streaming masuk...")
+    else:
+        # KPI
+        total_transactions = len(df)
+        total_revenue = df["revenue"].sum()
+
+        col1, col2 = st.columns(2)
+        col1.metric("Total Transactions", total_transactions)
+        col2.metric("Total Revenue", f"Rp {total_revenue:,.0f}")
+
+        # revenue per city
+        st.subheader("Revenue per City")
+        city_rev = df.groupby("city")["revenue"].sum().reset_index()
+        st.bar_chart(city_rev.set_index("city"))
+
+        # top products
+        st.subheader("Top Products")
+        product_rev = df.groupby("product")["revenue"].sum().reset_index()
+        st.bar_chart(product_rev.set_index("product"))
+
+        # revenue trend
+        st.subheader("Revenue Trend")
+        df["timestamp"] = pd.to_datetime(df["timestamp"])
+        trend = df.groupby("timestamp")["revenue"].sum().reset_index()
+        st.line_chart(trend.set_index("timestamp"))
+
+        # tabel transaksi
+        st.subheader("Live Transactions")
+        st.dataframe(df.tail(20), use_container_width=True)
+
+    time.sleep(5)
+    st.rerun()

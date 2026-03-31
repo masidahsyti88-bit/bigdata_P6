@@ -1,25 +1,40 @@
 from pyspark.sql import SparkSession
-from pyspark.sql.functions import *
+from pyspark.sql.types import StructType, StringType, IntegerType
 
+# buat Spark Session
 spark = SparkSession.builder \
-    .appName("StreamingPipeline") \
+    .appName("Streaming Processing") \
     .getOrCreate()
 
-spark.sparkContext.setLogLevel("ERROR")
+spark.sparkContext.setLogLevel("WARN")
 
-schema = "user_id INT, product STRING, price DOUBLE, city STRING, timestamp STRING"
+# schema data (HARUS sesuai dengan generator)
+schema = StructType() \
+    .add("transaction_id", StringType()) \
+    .add("timestamp", StringType()) \
+    .add("city", StringType()) \
+    .add("product", StringType()) \
+    .add("price", IntegerType()) \
+    .add("quantity", IntegerType())
 
-stream_df = spark.readStream \
+# baca streaming dari folder stream_data
+df = spark.readStream \
     .schema(schema) \
-    .option("maxFilesPerTrigger", 1) \
     .json("stream_data")
 
-query = stream_df.writeStream \
-    .outputMode("append") \
+# optional: hitung total revenue
+df_transformed = df.withColumn(
+    "revenue", df["price"] * df["quantity"]
+)
+
+# tulis ke Parquet (Serving Layer)
+query = df_transformed.writeStream \
     .format("parquet") \
     .option("path", "data/serving/stream") \
-    .option("checkpointLocation", "logs/stream_checkpoint") \
-    .trigger(processingTime="5 seconds") \
+    .option("checkpointLocation", "data/checkpoints/stream") \
+    .outputMode("append") \
     .start()
+
+print("🚀 Spark Streaming Started...")
 
 query.awaitTermination()
