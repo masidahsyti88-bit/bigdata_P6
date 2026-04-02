@@ -60,6 +60,23 @@ def mobility_trend(df):
     df = df.set_index("timestamp")
     return df["fare"].resample("10s").sum()
 
+# ==========================================================
+# NEW (PRAKTIKUM 6) - WINDOW AGGREGATION
+# ==========================================================
+def traffic_per_window(df):
+    """
+    Agregasi jumlah trip per menit (windowing)
+    Digunakan untuk visualisasi skala besar (efficient rendering)
+    """
+    if df.empty:
+        return None
+    # Pastikan kolom timestamp dalam format datetime
+    df["timestamp"] = pd.to_datetime(df["timestamp"])
+    # Mengubah data raw menjadi agregasi per menit 
+    return df.set_index("timestamp") \
+             .resample("1min") \
+             .size()
+
 # ANOMALY DETECTION
 def detect_anomaly(df):
     if df.empty:
